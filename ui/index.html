@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Usage</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: transparent; overflow: hidden; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #e6e9f0;
+    user-select: none;
+  }
+  .widget {
+    background: #161a26;
+    border: 1px solid #2a3147;
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: default;
+  }
+  .header .title { font-weight: 600; font-size: 14px; flex: 1; }
+  .header button, .month-nav button, .budget-controls button {
+    background: #232a3d;
+    border: 1px solid #313a55;
+    color: #e6e9f0;
+    border-radius: 8px;
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .header button:hover, .month-nav button:hover, .budget-controls button:hover { background: #2e3750; }
+  .month-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .month-nav .label { font-size: 13px; font-weight: 600; }
+  .month-nav button:disabled { opacity: 0.35; cursor: default; }
+  .hero {
+    background: #1d2333;
+    border: 1px solid #2a3147;
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .hero .cost { font-size: 28px; font-weight: 700; }
+  .hero .sub { font-size: 12px; color: #9aa4bf; margin-top: 4px; }
+  .hero .lag { font-size: 11px; color: #6b7491; margin-top: 2px; }
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #6b7491; margin-bottom: 6px; }
+  .chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 64px;
+    padding: 4px 0;
+  }
+  .chart .bar {
+    flex: 1;
+    background: #5b8def;
+    border-radius: 2px 2px 0 0;
+    min-height: 2px;
+    min-width: 3px;
+  }
+  .chart .bar.zero { background: #2a3147; }
+  .chart-labels { display: flex; justify-content: space-between; font-size: 10px; color: #6b7491; }
+  .model-row { margin-bottom: 8px; }
+  .model-row .top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; gap: 8px; }
+  .model-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .model-row .stats { color: #9aa4bf; white-space: nowrap; }
+  .model-row .track { background: #232a3d; border-radius: 4px; height: 6px; overflow: hidden; }
+  .model-row .fill { background: #5b8def; height: 100%; border-radius: 4px; }
+  .budget-card {
+    background: #1d2333;
+    border: 1px solid #2a3147;
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .budget-card .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .budget-card .label { font-size: 12px; color: #9aa4bf; }
+  .budget-controls { display: flex; align-items: center; gap: 6px; }
+  .budget-controls .amount { font-size: 15px; font-weight: 600; min-width: 56px; text-align: center; }
+  .budget-controls button { width: 24px; height: 24px; }
+  .progress { background: #232a3d; border-radius: 6px; height: 8px; overflow: hidden; }
+  .progress .fill { height: 100%; border-radius: 6px; background: #f39c4a; transition: width 0.3s; }
+  .progress .fill.warn { background: #f1c40f; }
+  .progress .fill.over { background: #e74c3c; }
+  .progress-text { font-size: 11px; color: #9aa4bf; margin-top: 5px; }
+  .footer { font-size: 11px; color: #6b7491; text-align: center; margin-top: auto; }
+  .error {
+    background: #3a2230;
+    border: 1px solid #6e3247;
+    color: #f0a8b8;
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 12px;
+    line-height: 1.4;
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div class="widget">
+  <div class="header" id="header">
+    <span class="title">Claude Usage</span>
+    <button id="refresh-btn" title="Refresh">&#10227;</button>
+    <button id="close-btn" title="Hide">&#10005;</button>
+  </div>
+
+  <div class="month-nav">
+    <button id="prev-month" title="Previous month">&#8249;</button>
+    <span class="label" id="month-label"></span>
+    <button id="next-month" title="Next month">&#8250;</button>
+  </div>
+
+  <div class="error" id="error-box"></div>
+
+  <div class="hero">
+    <div class="cost" id="hero-cost">–</div>
+    <div class="sub" id="hero-tokens"></div>
+    <div class="lag" id="hero-lag"></div>
+  </div>
+
+  <div>
+    <div class="section-title">Daily cost (UTC)</div>
+    <div class="chart" id="chart"></div>
+    <div class="chart-labels"><span id="chart-start"></span><span id="chart-end"></span></div>
+  </div>
+
+  <div>
+    <div class="section-title">By model</div>
+    <div id="model-list"></div>
+  </div>
+
+  <div class="budget-card">
+    <div class="row">
+      <span class="label">Monthly budget</span>
+      <div class="budget-controls">
+        <button id="budget-minus" title="Decrease $10">&minus;</button>
+        <span class="amount" id="budget-amount">$100</span>
+        <button id="budget-plus" title="Increase $10">+</button>
+      </div>
+    </div>
+    <div class="progress"><div class="fill" id="budget-fill" style="width: 0%"></div></div>
+    <div class="progress-text" id="budget-text"></div>
+  </div>
+
+  <div class="footer" id="footer"></div>
+</div>
+
+<script>
+const { invoke } = window.__TAURI__.core;
+const { getCurrentWindow } = window.__TAURI__.window;
+
+const state = {
+  selectedMonth: null,
+  currentMonth: null,
+  budget: 100,
+  report: null,
+};
+
+function utcNowMonth() {
+  const n = new Date();
+  return n.getUTCFullYear() + '-' + String(n.getUTCMonth() + 1).padStart(2, '0');
+}
+
+function shiftMonth(month, delta) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+}
+
+function monthLabel(month) {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-US', {
+    month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+function fmtCost(v) {
+  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtTokens(v) {
+  return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
+}
+
+function showError(msg) {
+  const box = document.getElementById('error-box');
+  if (msg) {
+    box.textContent = msg;
+    box.style.display = 'block';
+  } else {
+    box.style.display = 'none';
+  }
+}
+
+async function loadBudget() {
+  try {
+    state.budget = await invoke('get_budget');
+  } catch (e) {
+    showError(String(e));
+  }
+  renderBudget();
+}
+
+async function changeBudget(delta) {
+  const next = Math.max(0, Math.round((state.budget + delta) * 100) / 100);
+  try {
+    state.budget = await invoke('set_budget', { amount: next });
+    showError(null);
+  } catch (e) {
+    showError(String(e));
+  }
+  renderBudget();
+}
+
+function renderBudget() {
+  document.getElementById('budget-amount').textContent =
+    '$' + state.budget.toLocaleString('en-US', { maximumFractionDigits: 0 });
+  const cost = state.report ? state.report.total_cost_usd : 0;
+  const fill = document.getElementById('budget-fill');
+  const text = document.getElementById('budget-text');
+  fill.className = 'fill';
+  if (state.budget <= 0) {
+    fill.style.width = cost > 0 ? '100%' : '0%';
+    if (cost > 0) fill.classList.add('over');
+    text.textContent = cost > 0
+      ? fmtCost(cost) + ' spent · no budget set'
+      : 'No budget set';
+    return;
+  }
+  const pct = (cost / state.budget) * 100;
+  fill.style.width = Math.min(pct, 100) + '%';
+  if (pct > 100) fill.classList.add('over');
+  else if (pct >= 80) fill.classList.add('warn');
+  text.textContent = fmtCost(cost) + ' of ' + fmtCost(state.budget) + ' · ' + Math.round(pct) + '% used';
+}
+
+function renderReport(report) {
+  state.report = report;
+  document.getElementById('month-label').textContent = monthLabel(report.month);
+  document.getElementById('next-month').disabled = report.month >= state.currentMonth;
+
+  document.getElementById('hero-cost').textContent = fmtCost(report.total_cost_usd);
+  document.getElementById('hero-tokens').textContent =
+    fmtTokens(report.total_tokens) + ' tokens total';
+  document.getElementById('hero-lag').textContent = report.month === state.currentMonth
+    ? 'Month to date · usage data lags ~30 min; today appears after it ends (UTC)'
+    : 'Final totals for ' + monthLabel(report.month);
+
+  const chart = document.getElementById('chart');
+  chart.innerHTML = '';
+  const maxDay = Math.max(...report.daily.map(d => d.cost_usd), 0.0001);
+  for (const d of report.daily) {
+    const bar = document.createElement('div');
+    bar.className = 'bar' + (d.cost_usd <= 0 ? ' zero' : '');
+    bar.style.height = d.cost_usd <= 0 ? '2px' : Math.max(3, (d.cost_usd / maxDay) * 56) + 'px';
+    bar.title = d.date + ': ' + fmtCost(d.cost_usd) + ' · ' + fmtTokens(d.tokens) + ' tokens';
+    chart.appendChild(bar);
+  }
+  const [sy, sm] = report.month.split('-').map(Number);
+  const days = report.daily.length;
+  document.getElementById('chart-start').textContent = monthLabel(report.month) + ' 1';
+  document.getElementById('chart-end').textContent = monthLabel(report.month) + ' ' + days;
+
+  const list = document.getElementById('model-list');
+  list.innerHTML = '';
+  const maxModel = Math.max(...report.models.map(m => m.cost_usd), 0.0001);
+  if (report.models.length === 0) {
+    list.innerHTML = '<div style="font-size:12px;color:#6b7491">No usage recorded for this month.</div>';
+  }
+  for (const m of report.models) {
+    const row = document.createElement('div');
+    row.className = 'model-row';
+    const pct = Math.max(2, (m.cost_usd / maxModel) * 100);
+    row.innerHTML =
+      '<div class="top"><span class="name"></span><span class="stats"></span></div>' +
+      '<div class="track"><div class="fill" style="width: ' + pct + '%"></div></div>';
+    row.querySelector('.name').textContent = m.model;
+    row.querySelector('.stats').textContent =
+      fmtTokens(m.tokens) + ' tok · ' + fmtCost(m.cost_usd);
+    list.appendChild(row);
+  }
+
+  const updated = new Date(report.generated_at);
+  document.getElementById('footer').textContent =
+    'Updated ' + String(updated.getHours()).padStart(2, '0') + ':' +
+    String(updated.getMinutes()).padStart(2, '0') + ' · refreshes every 5 min';
+
+  renderBudget();
+}
+
+async function loadUsage() {
+  try {
+    const report = await invoke('get_usage', { month: state.selectedMonth });
+    showError(null);
+    renderReport(report);
+  } catch (e) {
+    showError(String(e));
+  }
+}
+
+function refreshAll() {
+  loadUsage();
+  loadBudget();
+}
+
+document.getElementById('header').addEventListener('mousedown', (e) => {
+  if (e.target.closest('button')) return;
+  getCurrentWindow().startDragging();
+});
+document.getElementById('close-btn').addEventListener('click', () => getCurrentWindow().hide());
+document.getElementById('refresh-btn').addEventListener('click', refreshAll);
+document.getElementById('prev-month').addEventListener('click', () => {
+  state.selectedMonth = shiftMonth(state.selectedMonth, -1);
+  loadUsage();
+});
+document.getElementById('next-month').addEventListener('click', () => {
+  if (state.selectedMonth >= state.currentMonth) return;
+  state.selectedMonth = shiftMonth(state.selectedMonth, 1);
+  loadUsage();
+});
+document.getElementById('budget-minus').addEventListener('click', () => changeBudget(-10));
+document.getElementById('budget-plus').addEventListener('click', () => changeBudget(10));
+
+state.currentMonth = utcNowMonth();
+state.selectedMonth = state.currentMonth;
+document.getElementById('month-label').textContent = monthLabel(state.selectedMonth);
+refreshAll();
+setInterval(refreshAll, 5 * 60 * 1000);
+</script>
+</body>
+</html>
